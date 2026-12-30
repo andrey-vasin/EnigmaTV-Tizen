@@ -108,7 +108,9 @@ test('unpacked widget, first run, remote, direct M3U and real XMLTV worker',asyn
       }
       assert.fail(label+JSON.stringify(await page.evaluate(()=>[window.TV&&TV.status,window.TV&&TV.guideStatus,window.calls])).slice(0,600)+JSON.stringify(errors.slice(0,3))+JSON.stringify(requests.slice(-5)))
     }
-    await page.goto('https://test.invalid/index.html')
+    // The local widget permits both HTTP and HTTPS sources. Use an intercepted
+    // HTTP origin so Chrome does not block the bundled HTTP guide before routing.
+    await page.goto('http://test.invalid/index.html')
     await until(()=>window.TV&&TV.status&&TV.status.screen==='ChoiceBox','first run')
     await until(()=>document.getElementById('splash').className==='done'&&
       TV.ctx.getImageData(500,500,1,1).data[3]>0,'provider menu pixels')
@@ -122,6 +124,32 @@ test('unpacked widget, first run, remote, direct M3U and real XMLTV worker',asyn
     assert(await page.evaluate(()=>Array.from(document.querySelectorAll('style')).some(s=>s.textContent.includes('@font-face'))))
     assert.equal(await page.evaluate(()=>TV.decodePlaylist(new Uint8Array([0xd2,0xc2]))),'ТВ')
     assert.equal(await page.evaluate(()=>new Promise(resolve=>{const stop=TV.fetchRows('https://feed.invalid/list',false,()=>resolve('unexpected'),resolve);stop()})),'cancel')
+    // The test transport rejects the public list and every real stream.
+    // Select iLook via the actual form and require the complete offline list.
+    const runtime=read('runtime/enigma.js')
+    assert.doesNotMatch(runtime,/hashShift_1=Ue\(/)
+    assert.equal(runtime.split('hashShift_1=(1+Math.clz32(').length-1,2)
+    const bundled=read('edem0.txt').match(/^#EXTINF:/gm).length
+    assert(bundled>=3200)
+    await page.evaluate(()=>localStorage.clear())
+    await page.reload()
+    await until(()=>window.TV&&TV.status&&TV.status.screen==='ChoiceBox','provider menu')
+    for(let i=0;i<4;i++)await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await until(()=>TV.status.screen==='Setup','iLook form')
+    await page.keyboard.press('Enter')
+    assert.equal(await page.locator('#entry').getAttribute('type'),'password')
+    await page.locator('#entry').fill('00000000000001')
+    await page.locator('#dialog button').first().click()
+    for(let i=0;i<3;i++)await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(count=>window.TV&&TV.status&&TV.status.channels===count,bundled,{timeout:15000})
+    assert(requests.includes('https://cdn.epg.one/edem_epg_ico3.m3u8'))
+    assert(requests.includes('http://test.invalid/edem0.txt'))
+    assert(await page.evaluate(()=>TV.sourceId()==='edem'&&TV.profileField('edem','edemKey')==='00000000000001'))
+    await page.reload()
+    await page.waitForFunction(count=>window.TV&&TV.status&&TV.status.channels===count,bundled,{timeout:15000})
+    assert(await page.evaluate(()=>TV.sourceId()==='edem'&&TV.profileField('edem','edemKey')==='00000000000001'))
     await page.evaluate(()=>{localStorage.e2tv=JSON.stringify({provider:'M3U',playlist:'https://feed.invalid/list',group:'Тест'})})
     await page.reload()
     await until(()=>window.TV&&TV.status&&TV.status.channels===1&&calls.includes('play'),'playlist')

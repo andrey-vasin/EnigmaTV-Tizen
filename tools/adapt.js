@@ -59,6 +59,12 @@ let flags=0
 // Keep multiplication exact modulo 2^32 inside the Kotlin runtime only.
 patch('runtime/enigma.js','I_=Math.imul,',
   'I_=function(a,b){var al=a&65535,bl=b&65535;return (al*bl+(((a>>>16)*bl+al*(b>>>16))<<16))|0},')
+// On the JU6510, the nested helper can return shift 33 for a 16-slot map
+// after warming up on EXTINF attributes. Use the actual size at both sites.
+patch('runtime/enigma.js','this.hashShift_1=Ue(0,We(this))',
+  'this.hashShift_1=(1+Math.clz32(n.length))')
+patch('runtime/enigma.js','t.hashShift_1=Ue(0,_)',
+  't.hashShift_1=(1+Math.clz32(_))')
 patch('runtime/enigma.js',/"gu(i?)"/g,(_,i)=>{flags++;return '"g'+i+'"'})
 assert.equal(flags,5,'unexpected Kotlin regex flags')
 for(const name of Object.keys(files)) {
