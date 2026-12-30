@@ -8,6 +8,25 @@
     var state = 'NONE', sequence = 0, url = '', time = 0, pendingSeek = null;
     var rect = [0, 0, 1920, 1080], method = 'PLAYER_DISPLAY_MODE_LETTER_BOX';
     var video = { style: surface.style, volume: 1 };
+    var idleTimer = null;
+    function cancelIdle() {
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+    // Called only for a new live selection. Automatic retries, seeks and
+    // archive playback keep the normal timeout. Never interrupt buffering.
+    video.retryIdle = function () {
+      cancelIdle();
+      if (!player || !url || video.error || state !== 'PREPARING') return;
+      var id = sequence;
+      idleTimer = setTimeout(function () {
+        idleTimer = null;
+        if (sequence !== id || video.paused || video.error || video.readyState || state !== 'PREPARING' || document.hidden) return;
+        try { if (player.getState() !== 'IDLE') return; } catch (_) { return; }
+        video.src = url;
+        video.play();
+      }, 5000);
+    };
 
     function reset() {
       time = 0;
@@ -21,6 +40,7 @@
       video.textTracks = [];
     }
     function close() {
+      cancelIdle();
       ++sequence;
       if (state !== 'NONE' && player) {
         try { player.stop(); } catch (_) {}
@@ -32,6 +52,7 @@
     }
     function onError(id) {
       if (id !== sequence || video.error) return;
+      cancelIdle();
       video.error = true;
       video.readyState = 0;
       if (video.onerror) video.onerror();
@@ -119,6 +140,7 @@
     }
     function run(id) {
       if (sequence !== id || video.paused || video.error) return;
+      cancelIdle();
       try {
         player.play();
         state = 'PLAYING';
@@ -169,6 +191,7 @@
       } catch (_) { onError(id); }
     };
     video.pause = function () {
+      cancelIdle();
       video.paused = true;
       if (state === 'PLAYING') {
         try { player.pause(); state = 'PAUSED'; } catch (_) { video.error = true; }

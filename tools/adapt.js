@@ -45,8 +45,12 @@ patch('clock.css','transform-origin:0 0','-webkit-transform-origin:0 0;transform
 patch('clock.css','transform:translateX(-50%)','-webkit-transform:translateX(-50%);transform:translateX(-50%)')
 
 patch('player.js',"T.video=document.getElementById('video')",'T.video=T.createVideo()')
+patch('player.js','T.trouble(null);tune()','T.trouble(null);tune();if(live&&!portal)v.retryIdle()')
 patch('player.js',":'contain'\n}",":'contain'\n v.position(x,y,w,h,s.objectFit)\n}")
 patch('graphics.js',/const font=new FontFace[\s\S]+?font\.load\(\)\.then/,'loadTVFont(id,path).then')
+patch('graphics.js','img.onerror=function(){img.failed=true}',
+  'img.onerror=function(){const mirror=!skin&&T.publicMirror(url);'+
+  'if(mirror){img.onerror=function(){img.failed=true};img.src=mirror}else img.failed=true}')
 patch('data.js',/function fetchRows[\s\S]+?(?=function decode)/,
   'function fetchRows(url,guide,emit,done,reserve,agent){\n'+
   ' const stop=T.fetchRows(url,guide,emit,err=>{active=active.filter(x=>x!==stop);done(err)},reserve,agent||networkUA)\n'+

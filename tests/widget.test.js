@@ -65,6 +65,56 @@ test('AVPlay cancels stale callbacks, handles pause, archive seek and preview co
   v.audioTracks[1].enabled=true;assert.deepEqual(select,[['AUDIO',4]])
   v.removeAttribute('src');listeners[1].onerror();assert.equal(v.error,null);assert.equal(v.readyState,0)
 })
+test('legacy UTF-8 keeps Cyrillic and split four-byte characters in iLook XMLTV',()=>{
+  const suffix='<programme start="'+time(-1800)+'" stop="'+time(2100)+'" channel="146"><title>'
+  const before='<tv>'+' '.repeat(65535-Buffer.byteLength(suffix)-4)+suffix
+  const rows=guide(Buffer.from(before+'🌐 Тест &amp; эфир</title></programme></tv>'))
+  assert.equal(rows[0].rows[0][0],'146')
+  assert.equal(rows[0].rows[0][3],'🌐 Тест & эфир')
+  assert.equal(rows.at(-1).done,true)
+})
+test('retry an idle tune once, never during buffering, pause, or after a switch',()=>{
+  let state='IDLE',opens=0,timer
+  const api={open(){opens++},stop(){},close(){},getState(){return state},
+    setListener(l){this.l=l},prepareAsync(){},setDisplayRect(){},setDisplayMethod(){}}
+  const TV={}
+  vm.runInNewContext(read('avplay.js'),{TV,document:{getElementById(){return {style:{}}}},
+    window:{webapis:{avplay:api},addEventListener(){}},
+    setTimeout(cb,ms){assert.equal(ms,5000);timer=cb;return 1},clearTimeout(){timer=null}})
+  const v=TV.createVideo()
+  function tune(){v.src='https://video.invalid/live';v.play();v.retryIdle();return timer}
+  const first=tune()
+  first();first();assert.equal(opens,2)
+  const loading=tune();api.l.onbufferingstart();loading();assert.equal(opens,3)
+  const paused=tune();v.pause();paused();assert.equal(opens,4)
+  const old=tune();const current=tune();old();assert.equal(opens,6)
+  state='READY';current();assert.equal(opens,6)
+})
+test('public mirror is bounded to static assets and cannot redirect key substitution',()=>{
+  const requests=[],result=[],TV={decodePlaylist:b=>Buffer.from(b).toString()}
+  class Xhr {
+    open(_,url){this.url=url}
+    send(){requests.push(this)}
+    abort(){}
+  }
+  vm.runInNewContext(read('provider-xhr.js'),{TV,XMLHttpRequest:Xhr,setTimeout,clearTimeout,btoa,Uint8Array})
+  const base='https://cdn.epg.one/'
+  for(const path of ['img/983.png','epg.xml.gz','edem_epg_ico3.m3u8'])
+    assert.equal(TV.publicMirror(base+path),'http://cdn.epg.one/'+path)
+  for(const url of [base+'img/983.png?token=private',base+'img/../private.png',base+'a.m3u8',
+    'https://other.invalid/img/983.png','https://cdn.epg.one@other.invalid/epg.xml.gz'])
+    assert.equal(TV.publicMirror(url),'')
+  for(const bad of [false,true]){
+    TV.fetchRows(base+'edem_epg_ico3.m3u8',false,()=>result.push('rows'),err=>result.push(err||'done'))
+    requests.at(-1).onerror()
+    const r=requests.at(-1)
+    assert.equal(r.url,'http://cdn.epg.one/edem_epg_ico3.m3u8')
+    r.status=200
+    r.response=Buffer.from('#EXTM3U\n#EXTINF:0,ТВ\nhttp://'+(bad?'other.invalid':'localhost')+'/iptv/00000000000000/1/index.m3u8\n')
+    r.onload()
+  }
+  assert.deepEqual(result,['rows','done','data'])
+})
 test('unpacked widget, first run, remote, direct M3U and real XMLTV worker',async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true})
   const errors=[],requests=[]

@@ -1,6 +1,27 @@
 /* Browser transport for Enigma TV. Never send provider credentials to a relay. */
 (function (T) {
   'use strict';
+  // Only public catalog resources. Never retry a user's own URL, stream,
+  // access key, query string or arbitrary host over a less secure transport.
+  T.publicMirror = function (url) {
+    if (!/^https:\/\/cdn\.epg\.one\/(?:img\/\d+\.png|epg\.xml\.gz|edem_epg_ico[123]?\.m3u8)$/.test(url)) return '';
+    return 'http:' + url.slice(6);
+  };
+  // The key is inserted later by Kotlin. An untrusted mirror must not be
+  // able to place its placeholder in a different host, header or URL.
+  function publicList(buffer) {
+    var lines = T.decodePlaylist(new Uint8Array(buffer)).split(/\r?\n/);
+    if (!/^#EXTM3U(?: x-tvg-url="https?:\/\/(?:cdn\.)?epg\.one\/epg\.xml\.gz")?$/.test(lines[0])) return false;
+    var found = false;
+    for (var i = 1; i < lines.length; i++) {
+      var line = lines[i];
+      if (!line) continue;
+      if (line.indexOf('#EXTINF:') === 0 && !/00000000000000|http:\/\/localhost\/|\r/.test(line)) continue;
+      if (!/^http:\/\/localhost\/iptv\/00000000000000\/\d+\/index\.m3u8$/.test(line)) return false;
+      found = true;
+    }
+    return found;
+  }
   // Mirror the original request contract. A web app cannot override the browser UA.
   T.fetchRows = function (url, guide, emit, done, reserve, agent) {
     var request, worker, finished = false, watchdog, limit = (guide ? 96 : 32) * 1024 * 1024;
@@ -51,23 +72,39 @@
       } catch (_) { return finish('data'); }
       finish();
     }
-    try {
-      if (!/^https?:\/\/[^/?#\\\s]+/i.test(url)) throw Error('source');
+    function send(address) {
+      if (!/^https?:\/\/[^/?#\\\s]+/i.test(address)) throw Error('source');
       request = new XMLHttpRequest();
-      request.open('GET', url, true);
+      request.open('GET', address, true);
       request.responseType = 'arraybuffer';
       request.onprogress = function (event) {
         if (finished) return;
         if (event.loaded > limit || event.total > limit) return finish('size');
         arm();
       };
-      request.onload = loaded;
-      request.onerror = function () { finish('network'); };
+      request.onload = function () {
+        if (finished) return;
+        if (!guide && address !== url) {
+          try {
+            if (!request.response || request.response.byteLength > limit || !publicList(request.response)) return finish('data');
+          } catch (_) { return finish('data'); }
+        }
+        loaded();
+      };
+      request.onerror = function () {
+        if (finished) return;
+        var fallback = address === url && T.publicMirror(url);
+        if (fallback) {
+          try { send(fallback); return; } catch (_) {}
+        }
+        finish('network');
+      };
       request.onabort = stop;
       request.ontimeout = timeout;
       arm();
       request.send();
-    } catch (_) { setTimeout(function () { finish('network'); }, 0); }
+    }
+    try { send(url); } catch (_) { setTimeout(function () { finish('network'); }, 0); }
     return stop;
   };
 })(TV);
