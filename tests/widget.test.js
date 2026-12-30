@@ -91,6 +91,9 @@ test('unpacked widget, first run, remote, direct M3U and real XMLTV worker',asyn
       return r.abort()
     })
     await page.addInitScript(()=>{
+      // Simulate a broken native 32-bit multiplication for Kotlin's hash salt.
+      const imul=Math.imul
+      Math.imul=function(a,b){return b===-1640531527 ? (a*b)|0 : imul(a,b)}
       window.FontFace=undefined
       window.TextDecoder=undefined
       Object.defineProperty(document,'fonts',{value:undefined})
@@ -107,6 +110,10 @@ test('unpacked widget, first run, remote, direct M3U and real XMLTV worker',asyn
     }
     await page.goto('https://test.invalid/index.html')
     await until(()=>window.TV&&TV.status&&TV.status.screen==='ChoiceBox','first run')
+    await until(()=>document.getElementById('splash').className==='done'&&
+      TV.ctx.getImageData(500,500,1,1).data[3]>0,'provider menu pixels')
+    assert(await page.evaluate(()=>document.getElementById('logo').naturalWidth===1000&&
+      document.getElementById('title').naturalWidth===900))
     assert(await page.evaluate(()=>keys.includes('ColorF0Red')&&keys.includes('MediaRewind')&&!keys.includes('VolumeUp')))
     await page.keyboard.press('Enter');await page.keyboard.press('Enter')
     await until(()=>TV.status.screen==='Setup','setup')

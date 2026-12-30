@@ -34,6 +34,9 @@ patch('webos.js','if(e.keyCode===461||e.keyCode===27)', 'if(e.keyCode===10009||e
 patch('webos.js','if(!dialog.hidden){if(e.keyCode===10009',
   'if(!dialog.hidden){if(e.keyCode===65376){e.preventDefault();dialog.onsubmit(e);return}if(e.keyCode===10009')
 patch('webos.js','{passive:false}','false')
+// A startup exception used to leave a transparent canvas after ten seconds.
+patch('webos.js','setTimeout(T.hideSplash,10000)',
+  'setTimeout(function(){if(T.status&&(T.status.screen||T.status.channels))T.hideSplash()},10000)')
 files['controller.js']=files['webos.js']
 delete files['webos.js']
 patch('clock.js','k===461||k===27','k===10009||k===461||k===27')
@@ -52,6 +55,10 @@ patch('data.js',/try\{return new TextDecoder[\s\S]+?(?=\n\})/,'return T.decodePl
 patch('compress.js',"importScripts(","importScripts('runtime/es5.js',")
 patch('epg-worker.js',"importScripts(","importScripts('runtime/es5.js',")
 let flags=0
+// Samsung 2015 WebKit corrupts Kotlin map probes with native imul after warm-up.
+// Keep multiplication exact modulo 2^32 inside the Kotlin runtime only.
+patch('runtime/enigma.js','I_=Math.imul,',
+  'I_=function(a,b){var al=a&65535,bl=b&65535;return (al*bl+(((a>>>16)*bl+al*(b>>>16))<<16))|0},')
 patch('runtime/enigma.js',/"gu(i?)"/g,(_,i)=>{flags++;return '"g'+i+'"'})
 assert.equal(flags,5,'unexpected Kotlin regex flags')
 for(const name of Object.keys(files)) {

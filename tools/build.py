@@ -46,14 +46,25 @@ def assets():
     return files
 
 
+def png(data, icon=False):
+    # Tizen 2.3 WebKit on the JU6510 cannot decode the webOS WebP assets.
+    scale = ["-vf", "scale=117:117:flags=lanczos"] if icon else []
+    return subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "image2pipe", "-c:v", "png" if icon else "webp",
+         "-i", "pipe:0", *scale, "-frames:v", "1", "-pix_fmt", "rgba",
+         "-f", "image2pipe", "-c:v", "png", "pipe:1"],
+        input=data, stdout=subprocess.PIPE, check=True).stdout
+
+
 def widget():
     files = assets()
     source = {}
     names = ("index.html style.css clock.css clock.js compress.js data.js graphics.js "
              "guide-store.js player.js sources.js stream-info.js webos.js").split()
     args = ["git", "-c", "safe.directory=" + LG.as_posix(), "-C", str(LG), "archive",
-            "--format=tar", BASE, *("app/" + name for name in names)]
+            "--format=tar", BASE, "app/large.png", *("app/" + name for name in names)]
     with tarfile.open(fileobj=io.BytesIO(subprocess.check_output(args))) as archive:
+        files["icon.png"] = png(archive.extractfile("app/large.png").read(), icon=True)
         for name in names:
             source[name] = archive.extractfile("app/" + name).read().decode("utf-8").replace("\r\n", "\n")
     for path in (ROOT / "app").glob("*.js"):
@@ -64,6 +75,13 @@ def widget():
     output = subprocess.run(["node", str(ROOT / "tools/adapt.js")], cwd=ROOT, check=True,
                             input=json.dumps(source, ensure_ascii=False).encode(), stdout=subprocess.PIPE)
     files.update({name: text.encode("utf-8") for name, text in json.loads(output.stdout).items()})
+    for name in list(files):
+        if name.endswith(".webp"):
+            target = name[:-5] + ".png"
+            assert target not in files, target
+            files[target] = png(files.pop(name))
+        elif name.endswith((".xml", ".js", ".html", ".css")):
+            files[name] = files[name].replace(b".webp", b".png")
     files["config.xml"] = (ROOT / "app/config.xml").read_bytes()
     manifest = ET.fromstring(files["config.xml"])
     assert manifest.find("{http://tizen.org/ns/widgets}application").get("required_version") == "2.3"

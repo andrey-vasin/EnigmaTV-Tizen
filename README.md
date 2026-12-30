@@ -36,7 +36,9 @@ tizen install -t TARGET -n SIGNED.wgt -- C:\EnigmaTest\.buildResult
 
 ## Сборка из кода
 
-Нужны Node.js 22 или 24, Python 3.11+, Git, Chrome для тестов и соседний репозиторий EnigmaTVWebOS с исходниками коммита 5d13bd7cd80805a4aa1f1f4a7aaba13be05d1bd0 и исходным файлом builds/ru.e2tv.webos_1.1.1_all.ipk. Для другого расположения укажите путь к репозиторию в ENIGMA_WEBOS. Загрузка кода из рабочей ветки LG исключена. Сборка проверяет SHA256 IPK и использует только файлы приложения без службы LG.
+Нужны Node.js 22 или 24, Python 3.11+, Git, FFmpeg с поддержкой WebP и PNG, Chrome для тестов и соседний репозиторий EnigmaTVWebOS с исходниками коммита 5d13bd7cd80805a4aa1f1f4a7aaba13be05d1bd0 и исходным файлом builds/ru.e2tv.webos_1.1.1_all.ipk. Для другого расположения укажите путь к репозиторию в ENIGMA_WEBOS. Загрузка кода из рабочей ветки LG исключена. Сборка проверяет SHA256 IPK и использует только файлы приложения без службы LG.
+
+Для Samsung UE55JU6510 графика WebP при сборке переводится в PNG. Значок 117×117 формируется из large.png. В коде Kotlin используется точное 32-битное умножение на JavaScript. Со встроенным Math.imul на этом телевизоре при первом запуске не открывался выбор провайдера.
 
 ~~~powershell
 npm.cmd ci --ignore-scripts --no-audit --no-fund
