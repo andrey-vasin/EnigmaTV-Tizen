@@ -1,0 +1,12 @@
+{
+ "name": "enigma-tv-tizen",
+ "version": "1.1.1",
+ "private": true,
+ "scripts": { "build": "py tools/build.py", "test": "py tools/test.py" },
+ "devDependencies": {
+   "@babel/standalone": "7.28.5",
+   "acorn": "8.15.0",
+   "core-js-bundle": "3.47.0",
+   "playwright": "1.56.1"
+ }
+}
